@@ -1,11 +1,7 @@
 const DeviceState = require('../models/DeviceState');
 
 const getDeviceState = async () => {
-  let state = await DeviceState.findOne();
-  if (!state) {
-    state = await DeviceState.create({ deviceId: 'roof-system-001' });
-  }
-  return state;
+  return DeviceState.getOrCreate('roof-system-001');
 };
 
 exports.getSystemStatus = async (req, res) => {
@@ -19,7 +15,7 @@ exports.getSystemStatus = async (req, res) => {
     const isOnline = diffMs < 5 * 60 * 1000; // 5 minutes
 
     res.json({
-      ...state._doc,
+      ...state,
       onlineStatus: isOnline ? 'Online' : 'Offline',
     });
   } catch (error) {
@@ -30,11 +26,16 @@ exports.getSystemStatus = async (req, res) => {
 exports.togglePump = async (req, res) => {
   try {
     const { status } = req.body; // true (ON) or false (OFF)
-    const state = await getDeviceState();
+    if (typeof status !== 'boolean') {
+      return res
+        .status(400)
+        .json({ message: 'status must be a boolean (true or false)' });
+    }
 
-    state.pumpStatus = status;
-    state.automaticMode = false; // Manual override disables auto mode temporarily
-    await state.save();
+    const state = await DeviceState.updateByDeviceId('roof-system-001', {
+      pumpStatus: status,
+      automaticMode: false, // Manual override disables auto mode temporarily
+    });
 
     
     const io = req.app.get('socketio');
@@ -52,15 +53,34 @@ exports.togglePump = async (req, res) => {
 exports.updateSettings = async (req, res) => {
   try {
     const { moistureThreshold, automaticMode, weatherCheckEnabled } = req.body;
-    const state = await getDeviceState();
 
-    if (moistureThreshold !== undefined)
-      state.moistureThreshold = moistureThreshold;
-    if (automaticMode !== undefined) state.automaticMode = automaticMode;
-    if (weatherCheckEnabled !== undefined)
-      state.weatherCheckEnabled = weatherCheckEnabled;
+    const updates = {};
+    if (moistureThreshold !== undefined) {
+      if (!Number.isFinite(moistureThreshold)) {
+        return res
+          .status(400)
+          .json({ message: 'moistureThreshold must be a valid number' });
+      }
+      updates.moistureThreshold = moistureThreshold;
+    }
+    if (automaticMode !== undefined) {
+      if (typeof automaticMode !== 'boolean') {
+        return res
+          .status(400)
+          .json({ message: 'automaticMode must be a boolean' });
+      }
+      updates.automaticMode = automaticMode;
+    }
+    if (weatherCheckEnabled !== undefined) {
+      if (typeof weatherCheckEnabled !== 'boolean') {
+        return res
+          .status(400)
+          .json({ message: 'weatherCheckEnabled must be a boolean' });
+      }
+      updates.weatherCheckEnabled = weatherCheckEnabled;
+    }
 
-    await state.save();
+    const state = await DeviceState.updateByDeviceId('roof-system-001', updates);
 
     res.json({ message: 'Settings Updated', settings: state });
   } catch (error) {

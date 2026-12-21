@@ -8,13 +8,10 @@ const morgan = require('morgan');
 const swaggerUi = require('swagger-ui-express');
 const swaggerJsdoc = require('swagger-jsdoc');
 
-const connectDB = require('./src/config/db');
+const { connectDB, initDB } = require('./src/config/db');
 
 const app = express();
 const server = http.createServer(app);
-
-
-connectDB();
 
 
 app.use(cors());
@@ -97,7 +94,14 @@ app.get('/', (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-server.listen(PORT, () => {
-  console.log(` Server UPDATED and running at http://localhost:${PORT}`);
-});
+const startServer = async () => {
+  await connectDB();
+  await initDB();
+
+  server.listen(PORT, () => {
+    console.log(` Server UPDATED and running at http://localhost:${PORT}`);
+  });
+};
+
+startServer();
 

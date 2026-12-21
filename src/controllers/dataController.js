@@ -9,20 +9,32 @@ exports.postSensorData = async (req, res) => {
   try {
     const { soilMoisture, temperature, humidity, batteryLevel } = req.body;
 
-    // 1. Save History
-    await SensorData.create({
-      soilMoisture,
-      temperature,
-      humidity,
-      batteryLevel,
-    });
+    if (
+      !Number.isFinite(soilMoisture) ||
+      !Number.isFinite(temperature) ||
+      !Number.isFinite(humidity) ||
+      !Number.isFinite(batteryLevel)
+    ) {
+      return res.status(400).json({
+        message:
+          'soilMoisture, temperature, humidity, and batteryLevel must be valid numbers',
+      });
+    }
 
-    // 2. Update Heartbeat
-    let state = await DeviceState.findOne();
-    if (!state)
-      state = await DeviceState.create({ deviceId: 'roof-system-001' });
+    // 1. Save History & fetch current DeviceState in parallel
+    let [, state] = await Promise.all([
+      SensorData.create({
+        soilMoisture,
+        temperature,
+        humidity,
+        batteryLevel,
+      }),
+      DeviceState.getOrCreate('roof-system-001'),
+    ]);
 
-    state.lastHeartbeat = Date.now();
+    const updates = {
+      lastHeartbeat: new Date(),
+    };
 
     if (batteryLevel < 20) {
       const io = req.app.get('socketio');
@@ -63,14 +75,14 @@ exports.postSensorData = async (req, res) => {
 
 
     if (pumpCommand !== state.pumpStatus) {
-      state.pumpStatus = pumpCommand;
+      updates.pumpStatus = pumpCommand;
 
       
       const io = req.app.get('socketio');
       if (io) io.emit('pump_update', { pumpStatus: pumpCommand });
     }
 
-    await state.save();
+    state = await DeviceState.updateByDeviceId('roof-system-001', updates);
 
     
     const io = req.app.get('socketio');
@@ -99,7 +111,7 @@ exports.postSensorData = async (req, res) => {
 
 exports.getHistory = async (req, res) => {
   try {
-    const history = await SensorData.find().sort({ createdAt: -1 }).limit(50);
+    const history = await SensorData.getRecent(50);
     res.json(history);
   } catch (error) {
     console.error(error);

@@ -1,7 +1,6 @@
 // src/controllers/authController.js
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -14,7 +13,13 @@ exports.registerUser = async (req, res) => {
     
     const { name, email, password, role, adminSecret } = req.body;
 
-    const userExists = await User.findOne({ email });
+    if (!name || !email || !password) {
+      return res
+        .status(400)
+        .json({ message: 'Please provide name, email, and password' });
+    }
+
+    const userExists = await User.findByEmail(email);
     if (userExists) {
       return res.status(400).json({ message: 'User already exists' });
     }
@@ -26,7 +31,7 @@ exports.registerUser = async (req, res) => {
       
       const SYSTEM_SECRET = process.env.ADMIN_SECRET;
 
-      if (adminSecret === SYSTEM_SECRET) {
+      if (SYSTEM_SECRET && adminSecret === SYSTEM_SECRET) {
         finalRole = 'admin'; // Approved!
       } else {
         return res
@@ -52,6 +57,9 @@ exports.registerUser = async (req, res) => {
       });
     }
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'User already exists' });
+    }
     console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
@@ -61,9 +69,15 @@ exports.loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
+    if (!email || !password) {
+      return res
+        .status(400)
+        .json({ message: 'Please provide email and password' });
+    }
 
-    if (user && (await user.matchPassword(password))) {
+    const user = await User.findByEmail(email);
+
+    if (user && (await User.matchPassword(password, user.password))) {
       res.json({
         _id: user.id,
         name: user.name,
@@ -74,6 +88,9 @@ exports.loginUser = async (req, res) => {
       res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ message: 'User already exists' });
+    }
     console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
