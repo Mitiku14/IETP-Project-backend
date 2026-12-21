@@ -12,8 +12,8 @@ A Node.js/Express REST API and Socket.IO server for an IoT roof-farming system t
 
 1. Clone the repository and navigate to the project folder:
    ```bash
-   git clone <your-repo-url>
-   cd <your-project-folder>
+   git clone https://github.com/Mitiku14/IETP-Project-backend.git
+   cd IETP-Project-backend
    ```
 
 2. Install dependencies:
